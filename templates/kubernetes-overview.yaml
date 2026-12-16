@@ -3158,7 +3158,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
             },
-            "description": "",
+            "description": "Requests in the last 24h of the 10 busiest client IPs, from ip-agg-streams (ip_agg_top_ip_requests). Client IPs are not span metric dimensions; see the Top IPs (ip-agg-streams) dashboard for more.",
             "fieldConfig": {
                 "defaults": {
                 "color": {
@@ -3238,14 +3238,14 @@ data:
                     "uid": "prometheus"
                 },
                 "editorMode": "code",
-                "expr": "round(avg_over_time(topk(10,(sum by (http_client_ip) (rate(span_metrics_calls_total{http_client_ip!=''}[$time_bucket]))) * 60)[$time_bucket:1m]),1)",
+                "expr": "topk(10, max by (ip) (ip_agg_top_ip_requests{window=\"24h\"}))",
                 "instant": false,
-                "legendFormat": "__auto",
+                "legendFormat": "{{`{{ip}}`}}",
                 "range": true,
                 "refId": "A"
                 }
             ],
-            "title": "Requests from TOP 10 IPs",
+            "title": "Requests from TOP 10 IPs (last 24h)",
             "type": "timeseries"
             },
             {

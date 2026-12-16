@@ -1,0 +1,447 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-ip-agg-streams
+  labels:
+    grafana_developer_dashboard: "1"
+    grafana_cluster_administrator_dashboard: "1"
+data:
+  # Source: GlueOps/ip-aggs-steams deploy/grafana-dashboard.json. The busiest client IPs of a rolling window, from
+  # ip_agg_top_ip_requests, which ip-agg-streams remote-writes to Prometheus. Keep in sync with that file.
+  grafana-dashboard-ip-agg-streams.json: |
+    {
+      "title": "Top IPs, rolling window (ip-agg-streams)",
+      "uid": "ip-agg-streams",
+      "tags": [
+        "ip-agg",
+        "kafka-streams"
+      ],
+      "schemaVersion": 39,
+      "version": 3,
+      "editable": true,
+      "refresh": "1m",
+      "time": {
+        "from": "now-24h",
+        "to": "now"
+      },
+      "panels": [
+        {
+          "id": 1,
+          "type": "row",
+          "title": "Top IPs of the last $window",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 2,
+          "type": "table",
+          "title": "Top $topn IPs, last $window",
+          "gridPos": {
+            "x": 0,
+            "y": 1,
+            "w": 10,
+            "h": 12
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "expr": "topk($topn, max by (ip) (ip_agg_top_ip_requests{window=\"$window\"}))",
+              "instant": true,
+              "format": "table",
+              "legendFormat": "{{`{{ip}}`}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "refId": "A"
+            }
+          ],
+          "description": "SELECT ip, count(*) ... WHERE ts > now() - $window GROUP BY ip ORDER BY count DESC LIMIT $topn, as of the last push (every minute). The window moves one bucket (1h) at a time, so it covers $window to $window + 1h. Each pod pushes its own top list; an IP lives on one pod, so topk over the pods is exact.",
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "renameByName": {
+                  "ip": "IP",
+                  "Value": "Requests"
+                }
+              }
+            },
+            {
+              "id": "sortBy",
+              "options": {
+                "sort": [
+                  {
+                    "field": "Requests",
+                    "desc": true
+                  }
+                ]
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto"
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Requests"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "gauge",
+                      "mode": "basic"
+                    }
+                  },
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": 3,
+          "type": "stat",
+          "title": "Unique IPs, last $window",
+          "gridPos": {
+            "x": 10,
+            "y": 1,
+            "w": 7,
+            "h": 6
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "expr": "sum(ip_agg_unique_ips{window=\"$window\"})",
+              "instant": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "refId": "A"
+            }
+          ],
+          "description": "Exact distinct IPs in the window, summed over the pods (each pod counts its own IPs)."
+        },
+        {
+          "id": 4,
+          "type": "stat",
+          "title": "Requests, last $window",
+          "gridPos": {
+            "x": 17,
+            "y": 1,
+            "w": 7,
+            "h": 6
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "expr": "sum(ip_agg_requests{window=\"$window\"})",
+              "instant": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "type": "stat",
+          "title": "Share of requests from the top $topn",
+          "gridPos": {
+            "x": 10,
+            "y": 7,
+            "w": 14,
+            "h": 6
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "expr": "sum(topk($topn, max by (ip) (ip_agg_top_ip_requests{window=\"$window\"}))) / sum(ip_agg_requests{window=\"$window\"})",
+              "instant": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "decimals": 1
+            },
+            "overrides": []
+          }
+        },
+        {
+          "id": 6,
+          "type": "row",
+          "title": "Over time",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 13,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 7,
+          "type": "timeseries",
+          "title": "Requests in the last $window of the top $topn IPs",
+          "gridPos": {
+            "x": 0,
+            "y": 14,
+            "w": 24,
+            "h": 9
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "expr": "topk($topn, max by (ip) (ip_agg_top_ip_requests{window=\"$window\"}))",
+              "legendFormat": "{{`{{ip}}`}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "refId": "A"
+            }
+          ],
+          "description": "Each point is the IP's requests over the $window before it. A line ends when the IP drops out of the top list. Unlike a daily count it does not reset at midnight: it falls as old hours leave the window."
+        },
+        {
+          "id": 8,
+          "type": "row",
+          "title": "Pipeline health",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 23,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 9,
+          "type": "timeseries",
+          "title": "Seconds since last push",
+          "gridPos": {
+            "x": 0,
+            "y": 24,
+            "w": 6,
+            "h": 8
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "expr": "time() - max by (instance) (ip_agg_last_push_timestamp_seconds)",
+              "legendFormat": "{{`{{instance}}`}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s"
+            },
+            "overrides": []
+          }
+        },
+        {
+          "id": 10,
+          "type": "timeseries",
+          "title": "Consumer lag (records)",
+          "gridPos": {
+            "x": 6,
+            "y": 24,
+            "w": 6,
+            "h": 8
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "expr": "max by (pod, topic) (kafka_consumer_fetch_manager_records_lag_max{service=\"ip-agg-streams\"})",
+              "legendFormat": "{{`{{pod}}`}} {{`{{topic}}`}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 11,
+          "type": "timeseries",
+          "title": "Input spans/s by outcome",
+          "gridPos": {
+            "x": 12,
+            "y": 24,
+            "w": 6,
+            "h": 8
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "expr": "sum by (result) (rate(ipagg_input_spans_total{service=\"ip-agg-streams\"}[5m]))",
+              "legendFormat": "{{`{{result}}`}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "refId": "A"
+            },
+            {
+              "expr": "sum(rate(ipagg_input_messages_failed_total{service=\"ip-agg-streams\"}[5m]))",
+              "legendFormat": "undecodable messages",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "refId": "B"
+            }
+          ]
+        },
+        {
+          "id": 12,
+          "type": "timeseries",
+          "title": "Pushes by result",
+          "gridPos": {
+            "x": 18,
+            "y": 24,
+            "w": 6,
+            "h": 8
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "expr": "sum by (result) (increase(ipagg_pushes_total{service=\"ip-agg-streams\"}[5m]))",
+              "legendFormat": "{{`{{result}}`}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "refId": "A"
+            },
+            {
+              "expr": "sum(increase(ipagg_records_outside_window_total{service=\"ip-agg-streams\"}[5m]))",
+              "legendFormat": "requests older than the window (dropped)",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "refId": "B"
+            }
+          ]
+        }
+      ],
+      "templating": {
+        "list": [
+          {
+            "name": "datasource",
+            "type": "datasource",
+            "query": "prometheus",
+            "label": "Prometheus",
+            "current": {}
+          },
+          {
+            "name": "window",
+            "type": "query",
+            "label": "Window",
+            "datasource": {
+              "type": "prometheus",
+              "uid": "${datasource}"
+            },
+            "refresh": 2,
+            "sort": 1,
+            "query": {
+              "query": "label_values(ip_agg_requests, window)",
+              "refId": "w"
+            },
+            "definition": "label_values(ip_agg_requests, window)",
+            "description": "WINDOW_SIZE of the app (24h by default)."
+          },
+          {
+            "name": "topn",
+            "type": "custom",
+            "label": "Top N",
+            "query": "10,20,50",
+            "current": {
+              "text": "10",
+              "value": "10"
+            },
+            "options": [
+              {
+                "text": "10",
+                "value": "10",
+                "selected": true
+              },
+              {
+                "text": "20",
+                "value": "20",
+                "selected": false
+              },
+              {
+                "text": "50",
+                "value": "50",
+                "selected": false
+              }
+            ],
+            "description": "Up to TOP_IPS, the number of IPs each pod pushes."
+          }
+        ]
+      }
+    }
